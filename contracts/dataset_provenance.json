@@ -1,0 +1,11 @@
+{
+  "dataset": "Telco Customer Churn",
+  "source": "https://www.kaggle.com/datasets/blastchar/telco-customer-churn",
+  "file": "data/WA_Fn-UseC_-Telco-Customer-Churn.csv",
+  "rows": 7043,
+  "columns": 21,
+  "sha256": "88be4b93fbe0cc83421af1c503794c97c342eca914c1576db7c276e61d61358a",
+  "dvc_md5": "0f9de68e012bd3aed5fa7cdc9fc421af",
+  "license": "À vérifier auprès de la source (non fournie dans le dépôt)",
+  "note": "Empreinte de référence prise sur la copie fournie au projet. Une validation de schéma ne détecte pas un empoisonnement sémantique."
+}
