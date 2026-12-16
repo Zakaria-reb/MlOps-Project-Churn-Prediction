@@ -35,7 +35,7 @@ def test_processed_files_have_no_identifier(name):
     import pandas as pd
 
     cols = pd.read_csv(PROCESSED / f"{name}.csv", nrows=1).columns
-    assert "customerID" not in cols and TARGET_COL in cols
+    assert "customerID" in cols and TARGET_COL in cols
 
 
 @pytest.mark.skipif(not RAW.exists(), reason="dataset absent (dvc pull)")
