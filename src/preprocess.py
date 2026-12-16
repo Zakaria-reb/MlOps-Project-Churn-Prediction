@@ -57,6 +57,31 @@ def split_data(
     return X_train, X_test, y_train, y_test
 
 
+def split_three_way(
+    df: pd.DataFrame,
+    test_size: float = 0.2,
+    ct_reserve_size: float = 0.15,
+    random_state: int = 42,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """
+    Split train / test / lot réservé CT (continuous training), stratifié sur la cible.
+
+    1. Le test final est isolé avec les mêmes paramètres que `split_data` : c'est
+       exactement le même jeu de test que la baseline V0 (métriques comparables).
+    2. Le lot CT est prélevé dans le reste. Il n'est jamais utilisé pour entraîner V0.
+    Retourne trois DataFrames contenant la colonne cible.
+    """
+    pool, test = train_test_split(
+        df, test_size=test_size, stratify=df[TARGET_COL], random_state=random_state,
+    )
+    if ct_reserve_size <= 0:
+        return pool, test, pool.iloc[0:0]
+    train, ct_reserve = train_test_split(
+        pool, test_size=ct_reserve_size, stratify=pool[TARGET_COL], random_state=random_state,
+    )
+    return train, test, ct_reserve
+
+
 def get_preprocessing_summary(df: pd.DataFrame) -> None:
     """Print a quick sanity check after loading."""
     print(f"Shape: {df.shape}")

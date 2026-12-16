@@ -10,9 +10,8 @@ venv/
 .ipynb_checkpoints/
 *.ipynb_checkpoints
 
-# Data
-data/
-*.csv
+# Data : le contenu de data/ est géré par DVC (DVC crée ses propres .gitignore)
+/*.csv
 
 # Models
 models/*.pkl
@@ -27,3 +26,16 @@ Thumbs.db
 # IDE
 .vscode/
 .idea/
+
+# Fichiers de diagnostic de la baseline (preuves locales)
+baseline-*.txt
+baseline-*.log
+
+# Artefacts produits par le pipeline (suivis par DVC à partir de l'étape 7)
+models/model.joblib
+metrics/plots/
+
+# MLflow (serveur local)
+mlflow.db
+mlartifacts/
+mlruns/
