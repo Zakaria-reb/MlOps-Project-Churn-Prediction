@@ -33,8 +33,8 @@ def main() -> int:
     name = tr["model"]
 
     train = pd.read_csv(resolve(params["data"]["processed_dir"]) / "train.csv")
-    X, y = train.drop(columns=[TARGET_COL]), train[TARGET_COL]
-
+    X = train.drop(columns=[TARGET_COL, "customerID"])
+    y = train[TARGET_COL]
     pipeline = build_pipeline(build_model(name, tr["models"][name], tr["seed"]))
     t0 = time.time()
     pipeline.fit(X, y)
