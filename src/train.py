@@ -1,4 +1,4 @@
-import numpy as np
+
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
@@ -7,7 +7,7 @@ from xgboost import XGBClassifier
 import joblib
 from pathlib import Path
 
-from .features import build_pipeline, get_feature_names
+from .features import build_pipeline
 
 # ── models to compare ─────────────────────────────────────────────────────────
 

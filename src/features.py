@@ -2,7 +2,6 @@ from sklearn.base import clone
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler, OrdinalEncoder
 from sklearn.compose import ColumnTransformer
-import numpy as np
 
 from .preprocess import CATEGORICAL_COLS, NUMERIC_COLS
 

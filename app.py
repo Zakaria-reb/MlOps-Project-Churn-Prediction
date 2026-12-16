@@ -7,7 +7,7 @@ import sys
 sys.path.append(str(Path(__file__).resolve().parent))
 
 from src import load_model, get_explainer, get_top_factors, plot_waterfall, predict_single, get_default_customer
-from src.preprocess import load_and_clean, split_data
+
 # ── page config ───────────────────────────────────────────────────────────────
 
 st.set_page_config(
