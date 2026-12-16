@@ -1,0 +1,197 @@
+schema: '2.0'
+stages:
+  validate:
+    cmd: python -m scripts.ml.validate
+    deps:
+    - path: contracts/schema.json
+      hash: md5
+      md5: cc85b1d4db286eb8a949521bc855a545
+      size: 2530
+    - path: data/WA_Fn-UseC_-Telco-Customer-Churn.csv
+      hash: md5
+      md5: 0f9de68e012bd3aed5fa7cdc9fc421af
+      size: 977501
+    - path: scripts/ml/common.py
+      hash: md5
+      md5: cec630c1b0a572c68b02dd7d4aa44a30
+      size: 3151
+    - path: scripts/ml/validate.py
+      hash: md5
+      md5: 5217f7cae1df7de49deed23b4241a668
+      size: 1756
+    - path: src/data_validation.py
+      hash: md5
+      md5: a5bb571fc8edad7f5f97e6aebdcc4dda
+      size: 5562
+    params:
+      params.yaml:
+        data:
+          raw_path: data/WA_Fn-UseC_-Telco-Customer-Churn.csv
+          validated_path: data/validated/churn.csv
+          validation_report: data/validated/validation_report.json
+          processed_dir: data/processed
+    outs:
+    - path: data/validated/churn.csv
+      hash: md5
+      md5: 0f9de68e012bd3aed5fa7cdc9fc421af
+      size: 977501
+    - path: data/validated/validation_report.json
+      hash: md5
+      md5: 53f871489c2783e2f51d81f10845e570
+      size: 344
+  preprocess:
+    cmd: python -m scripts.ml.prepare
+    deps:
+    - path: data/validated/churn.csv
+      hash: md5
+      md5: 0f9de68e012bd3aed5fa7cdc9fc421af
+      size: 977501
+    - path: scripts/ml/common.py
+      hash: md5
+      md5: cec630c1b0a572c68b02dd7d4aa44a30
+      size: 3151
+    - path: scripts/ml/prepare.py
+      hash: md5
+      md5: d095bbea4e3a698ae5a0f53db9868e58
+      size: 1041
+    - path: src/preprocess.py
+      hash: md5
+      md5: b663c543ad43273f4fbceb520db7e5eb
+      size: 3854
+    params:
+      params.yaml:
+        data:
+          raw_path: data/WA_Fn-UseC_-Telco-Customer-Churn.csv
+          validated_path: data/validated/churn.csv
+          validation_report: data/validated/validation_report.json
+          processed_dir: data/processed
+        split:
+          seed: 42
+          test_size: 0.2
+          ct_reserve_size: 0.15
+    outs:
+    - path: data/processed/ct_reserve.csv
+      hash: md5
+      md5: f53d67f613bb3d002c659f04fd18df36
+      size: 108789
+    - path: data/processed/test.csv
+      hash: md5
+      md5: e8036caed49d43e358e76ad2c30defdd
+      size: 178971
+    - path: data/processed/train.csv
+      hash: md5
+      md5: 05a6816f04eec14f3b14d10821b7bed5
+      size: 603673
+  train:
+    cmd: python -m scripts.ml.train
+    deps:
+    - path: data/processed/train.csv
+      hash: md5
+      md5: 05a6816f04eec14f3b14d10821b7bed5
+      size: 603673
+    - path: scripts/ml/common.py
+      hash: md5
+      md5: cec630c1b0a572c68b02dd7d4aa44a30
+      size: 3151
+    - path: scripts/ml/train.py
+      hash: md5
+      md5: 79a60c1c156558dea19d939066be0741
+      size: 1942
+    - path: src/features.py
+      hash: md5
+      md5: 584bd8ba7e275b177fc4a8f014cb3423
+      size: 1674
+    - path: src/preprocess.py
+      hash: md5
+      md5: b663c543ad43273f4fbceb520db7e5eb
+      size: 3854
+    - path: src/train.py
+      hash: md5
+      md5: b5b1e5d9c2d63ce581296fd62bbe5f7a
+      size: 4487
+    params:
+      params.yaml:
+        training:
+          model: xgboost
+          seed: 42
+          cv_folds: 5
+          models:
+            logistic_regression:
+              max_iter: 1000
+              class_weight: balanced
+            random_forest:
+              n_estimators: 200
+              class_weight: balanced
+            gradient_boosting:
+              n_estimators: 200
+              learning_rate: 0.05
+              max_depth: 4
+            xgboost:
+              n_estimators: 200
+              learning_rate: 0.05
+              max_depth: 4
+              scale_pos_weight: 3
+    outs:
+    - path: models/model.joblib
+      hash: md5
+      md5: 5c8c5f0cf5e7d0d7a343492cddb93d54
+      size: 329170
+    - path: models/train_info.json
+      hash: md5
+      md5: 31394a4767e8ce210c50cd6883e3f589
+      size: 220
+  evaluate:
+    cmd: python -m scripts.ml.evaluate
+    deps:
+    - path: data/WA_Fn-UseC_-Telco-Customer-Churn.csv
+      hash: md5
+      md5: 0f9de68e012bd3aed5fa7cdc9fc421af
+      size: 977501
+    - path: data/processed/test.csv
+      hash: md5
+      md5: e8036caed49d43e358e76ad2c30defdd
+      size: 178971
+    - path: models/model.joblib
+      hash: md5
+      md5: 5c8c5f0cf5e7d0d7a343492cddb93d54
+      size: 329170
+    - path: scripts/ml/common.py
+      hash: md5
+      md5: cec630c1b0a572c68b02dd7d4aa44a30
+      size: 3151
+    - path: scripts/ml/evaluate.py
+      hash: md5
+      md5: 4a469dbb6b05437755f4be201690042e
+      size: 2862
+    - path: src/evaluate.py
+      hash: md5
+      md5: 282cf886563371e4d58a5524ba8e8d65
+      size: 3808
+    - path: src/preprocess.py
+      hash: md5
+      md5: b663c543ad43273f4fbceb520db7e5eb
+      size: 3854
+    params:
+      params.yaml:
+        data:
+          raw_path: data/WA_Fn-UseC_-Telco-Customer-Churn.csv
+          validated_path: data/validated/churn.csv
+          validation_report: data/validated/validation_report.json
+          processed_dir: data/processed
+        evaluation:
+          threshold: 0.5
+        split:
+          seed: 42
+          test_size: 0.2
+          ct_reserve_size: 0.15
+        training.model: xgboost
+    outs:
+    - path: metrics/metrics.json
+      hash: md5
+      md5: 55dc3e34321496475191160a2de0b7e6
+      size: 520
+    - path: metrics/plots
+      hash: md5
+      md5: 34304139f3b7c8538a08931535ac328d.dir
+      size: 108172
+      nfiles: 3

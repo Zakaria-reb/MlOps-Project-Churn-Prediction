@@ -1,0 +1,65 @@
+stages:
+  validate:
+    cmd: python -m scripts.ml.validate
+    deps:
+      - scripts/ml/validate.py
+      - scripts/ml/common.py
+      - src/data_validation.py
+      - contracts/schema.json
+      - data/WA_Fn-UseC_-Telco-Customer-Churn.csv
+    params:
+      - data
+    outs:
+      - data/validated/churn.csv
+      - data/validated/validation_report.json
+
+  preprocess:
+    cmd: python -m scripts.ml.prepare
+    deps:
+      - scripts/ml/prepare.py
+      - scripts/ml/common.py
+      - src/preprocess.py
+      - data/validated/churn.csv
+    params:
+      - data
+      - split
+    outs:
+      - data/processed/train.csv
+      - data/processed/test.csv
+      - data/processed/ct_reserve.csv
+
+  train:
+    cmd: python -m scripts.ml.train
+    deps:
+      - scripts/ml/train.py
+      - scripts/ml/common.py
+      - src/train.py
+      - src/features.py
+      - src/preprocess.py
+      - data/processed/train.csv
+    params:
+      - training
+    outs:
+      - models/model.joblib
+      - models/train_info.json
+
+  evaluate:
+    cmd: python -m scripts.ml.evaluate
+    deps:
+      - scripts/ml/evaluate.py
+      - scripts/ml/common.py
+      - src/evaluate.py
+      - src/preprocess.py
+      - models/model.joblib
+      - data/processed/test.csv
+      - data/WA_Fn-UseC_-Telco-Customer-Churn.csv
+    params:
+      - data
+      - split
+      - evaluation
+      - training.model
+    outs:
+      - metrics/plots
+    metrics:
+      - metrics/metrics.json:
+          cache: false
