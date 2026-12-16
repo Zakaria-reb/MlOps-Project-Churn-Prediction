@@ -1,2 +1,7 @@
 [core]
     analytics = false
+    remote = storage
+['remote "storage"']
+    url = s3://mlops-dvc
+    endpointurl = http://127.0.0.1:9000
+    region = us-east-1
