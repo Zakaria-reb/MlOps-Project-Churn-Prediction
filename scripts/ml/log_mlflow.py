@@ -60,6 +60,49 @@ def main(argv: list[str] | None = None) -> int:
     mlflow.set_experiment(cfg["experiment_candidates"])
     client = MlflowClient()
 
+    # --- idempotence : éviter de réenregistrer un modèle identique ---
+    registered_name = cfg["registered_model"]
+
+    try:
+        versions = client.search_model_versions(f"name='{registered_name}'")
+    except Exception as exc:
+        print(f"ERREUR lors de la recherche des versions MLflow : {exc}", file=sys.stderr)
+        return 1
+
+    for existing in versions:
+        existing_tags = existing.tags
+
+        same_model = (
+            existing_tags.get("model_sha256") == sha_model
+            and existing_tags.get("dvc_lock_sha256") == sha_lock
+            and existing_tags.get("dataset_version") == str(tags["dataset_version"])
+        )
+
+        if same_model:
+            client.set_registered_model_alias(
+                registered_name, "candidate", existing.version
+            )
+            print(
+                f"Modèle IDENTIQUE déjà enregistré : "
+                f"{registered_name} v{existing.version}."
+            )
+            print("Aucune nouvelle version créée.")
+
+            manifest_path = resolve(MANIFEST)
+            if manifest_path.exists():
+                manifest = json.loads(
+                    manifest_path.read_text(encoding="utf-8")
+                )
+                manifest["mlflow_model_version"] = str(existing.version)
+                manifest["mlflow_run_id"] = existing.run_id
+                manifest["mlflow_alias"] = "candidate"
+                manifest_path.write_text(
+                    json.dumps(manifest, indent=2, ensure_ascii=False),
+                    encoding="utf-8",
+                )
+
+            return 0
+
     sample = pd.read_json(resolve("contracts/sample_request.json"), typ="series").to_frame().T
     sample = sample.astype({"tenure": "int64", "MonthlyCharges": "float64", "TotalCharges": "float64"})
     pipeline = joblib.load(model_path)  # artefact produit par NOTRE pipeline (source de confiance)
