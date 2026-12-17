@@ -1,4 +1,8 @@
-﻿import streamlit as st
+﻿import hashlib
+import json
+import joblib
+
+import streamlit as st
 import pandas as pd
 import matplotlib.pyplot as plt
 from pathlib import Path
@@ -6,7 +10,7 @@ import sys
 
 sys.path.append(str(Path(__file__).resolve().parent))
 
-from src import load_model, get_explainer, get_top_factors, plot_waterfall, predict_single, get_default_customer
+from src import get_explainer, get_top_factors, plot_waterfall, predict_single, get_default_customer
 
 # â”€â”€ page config â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
@@ -18,9 +22,6 @@ st.set_page_config(
 
 # â”€â”€ load model (cached) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-import hashlib
-import json
-import joblib
 
 @st.cache_resource
 def load_artifacts():
