@@ -48,13 +48,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install Gitleaks
-        run: |
-          curl -sSfL https://raw.githubusercontent.com/gitleaks/gitleaks/master/scripts/install.sh | sh -s -- -b /usr/local/bin
-
       - name: Run Gitleaks
-        run: gitleaks detect --source . --verbose --redact
-
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   pip-audit:
     name: pip-audit - Dependency Vulnerabilities
     runs-on: ubuntu-latest
