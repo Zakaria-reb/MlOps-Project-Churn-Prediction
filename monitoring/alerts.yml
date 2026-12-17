@@ -1,0 +1,58 @@
+groups:
+  - name: churn-api-alerts
+
+    rules:
+
+      - alert: ChurnAPIDown
+
+        expr: up{job="churn-api"} == 0
+
+        for: 15s
+
+        labels:
+          severity: critical
+
+        annotations:
+          summary: "Churn API is unavailable"
+          description: "The API has been down for 15 seconds."
+
+      - alert: HighErrorRate
+
+        expr: >-
+          (
+            sum(rate(churn_requests_total{status=~"5.."}[5m]))
+            /
+            sum(rate(churn_requests_total[5m]))
+          ) > 0.05
+          and
+          sum(increase(churn_requests_total[5m])) >= 5
+
+        for: 15s
+
+        labels:
+          severity: warning
+
+        annotations:
+          summary: "High HTTP error rate"
+          description: "The recent error rate exceeds 5%."
+
+      - alert: HighPredictionLatency
+
+        expr: >-
+          histogram_quantile(
+            0.95,
+            sum by (le) (
+              rate(churn_request_duration_seconds_bucket[5m])
+            )
+          ) > 0.2
+          and
+          sum(increase(churn_request_duration_seconds_count[5m])) >= 5
+
+        for: 15s
+
+        labels:
+          severity: warning
+
+        annotations:
+          summary: "High prediction latency"
+          description: "P95 prediction latency exceeds 200 ms."

@@ -19,6 +19,7 @@ services:
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
 
     depends_on:
       - mock-api
@@ -44,7 +45,20 @@ services:
       - prometheus
 
     restart: unless-stopped
+  
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+
+    ports:
+      - "127.0.0.1:9093:9093"
+
+    volumes:
+      - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager
+
+    restart: unless-stopped
 
 volumes:
   prometheus-data:
   grafana-data:
+  alertmanager-data:
