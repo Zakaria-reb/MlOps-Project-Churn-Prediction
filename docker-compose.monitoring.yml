@@ -25,5 +25,26 @@ services:
 
     restart: unless-stopped
 
+  grafana:
+    image: grafana/grafana:13.4.0
+
+    ports:
+      - "127.0.0.1:3001:3000"
+
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+    environment:
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+
+    depends_on:
+      - prometheus
+
+    restart: unless-stopped
+
 volumes:
   prometheus-data:
+  grafana-data:
