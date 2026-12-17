@@ -1,4 +1,4 @@
-.venv
+﻿.venv
 .git
 .github
 .dvc
@@ -10,6 +10,7 @@ tests
 notebooks
 docs
 metrics
-contracts
+contracts/*
+!contracts/model_manifest.json
 scripts
 *.log
