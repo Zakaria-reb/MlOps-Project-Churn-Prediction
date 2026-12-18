@@ -13,7 +13,7 @@
   "model": "xgboost",
   "dataset_version": "dvc-md5:0f9de68e012bd3aed5fa7cdc9fc421af",
   "protocol": "holdout stratifié, seed=42, test_size=0.2, ct_reserve_size=0.15, seuil=0.5",
-  "git_sha": "089f5fd2fc3f9a7c6d5ee4c8de16c6c0eed68aa2",
-  "git_branch": "feature/dvc",
-  "git_dirty_code": true
+  "git_sha": "c3e3551d50ecc932ae8a5af3c6056279a7fddd06",
+  "git_branch": "fix/model-manifest",
+  "git_dirty_code": false
 }
