@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: churn-streamlit
+  labels:
+    app: churn-streamlit
+    component: ui
+    app.kubernetes.io/part-of: mlops-churn
+spec:
+  type: ClusterIP
+  selector:
+    app: churn-streamlit
+  ports:
+    - name: http
+      port: 8501
+      targetPort: http
