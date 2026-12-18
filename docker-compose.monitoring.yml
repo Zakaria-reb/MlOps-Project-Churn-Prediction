@@ -93,6 +93,32 @@ services:
 
     restart: unless-stopped
 
+  security-exporter:
+    build:
+      context: ./security
+      dockerfile: Dockerfile.security
+
+    ports:
+      - "127.0.0.1:9102:9102"
+
+    volumes:
+      - ./models:/models:ro
+      - ./contracts:/contracts:ro
+
+    environment:
+      MODEL_PATH: /models/model.joblib
+      MANIFEST_PATH: /contracts/model_manifest.json
+
+    read_only: true
+
+    cap_drop:
+      - ALL
+
+    security_opt:
+      - no-new-privileges:true
+
+    restart: unless-stopped
+
 volumes:
   prometheus-data:
   grafana-data:

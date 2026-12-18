@@ -35,3 +35,7 @@ scrape_configs:
     static_configs:
       - targets:
           - "drift-exporter:9101"
+
+  - job_name: "churn-model-security"
+    static_configs:
+      - targets: ["security-exporter:9102"]
