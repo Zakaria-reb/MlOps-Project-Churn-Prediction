@@ -1,0 +1,149 @@
+services:
+
+  mock-api:
+    build:
+      context: ./monitoring
+      dockerfile: Dockerfile.mock
+
+    ports:
+      - "127.0.0.1:8001:8000"
+
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+
+    ports:
+      - "127.0.0.1:9090:9090"
+
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+
+    depends_on:
+      - mock-api
+
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.4.0
+
+    ports:
+      - "127.0.0.1:3001:3000"
+
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+    environment:
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+
+    depends_on:
+      - prometheus
+
+    restart: unless-stopped
+  
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+
+    ports:
+      - "127.0.0.1:9093:9093"
+
+    volumes:
+      - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager
+
+    restart: unless-stopped
+  drift-exporter:
+    build:
+      context: ./monitoring
+      dockerfile: Dockerfile.exporter
+
+    ports:
+      - "127.0.0.1:9101:9101"
+
+    volumes:
+      - ./monitoring/reports:/reports:ro
+
+    environment:
+      DRIFT_REPORT_PATH: /reports/drift_report.json
+
+    restart: unless-stopped
+
+  drift-scheduler:
+    image: churn-drift:dev
+
+    build:
+      context: ./monitoring
+      dockerfile: Dockerfile.drift
+
+    command: ["python", "/app/code/drift_scheduler.py"]
+
+    volumes:
+      - ./monitoring:/app/code:ro
+      - ./data/processed:/data:ro
+      - ./monitoring/reports:/reports
+
+    environment:
+      DRIFT_INTERVAL_SECONDS: "300"
+      PYTHONUNBUFFERED: "1"
+
+    restart: unless-stopped
+
+  security-exporter:
+    build:
+      context: ./security
+      dockerfile: Dockerfile.security
+
+    ports:
+      - "127.0.0.1:9102:9102"
+
+    volumes:
+      - ./models:/models:ro
+      - ./contracts:/contracts:ro
+
+    environment:
+      MODEL_PATH: /models/model.joblib
+      MANIFEST_PATH: /contracts/model_manifest.json
+
+    read_only: true
+
+    cap_drop:
+      - ALL
+
+    security_opt:
+      - no-new-privileges:true
+
+    restart: unless-stopped
+
+  ct-exporter:
+    build:
+      context: ./monitoring
+      dockerfile: Dockerfile.ct-exporter
+
+    ports:
+      - "127.0.0.1:9103:9103"
+
+    volumes:
+      - ./continuous_training/runs:/runs:ro
+
+    environment:
+      CT_RUNS_PATH: /runs
+
+    read_only: true
+
+    cap_drop:
+      - ALL
+
+    security_opt:
+      - no-new-privileges:true
+
+    restart: unless-stopped
+
+volumes:
+  prometheus-data:
+  grafana-data:
+  alertmanager-data:

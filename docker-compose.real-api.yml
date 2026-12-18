@@ -1,0 +1,42 @@
+services:
+
+  api-real:
+    image: ${CHURN_API_IMAGE:-churn-api:integration}
+
+    container_name: churn-api-integration
+
+    ports:
+      - "127.0.0.1:8002:8000"
+
+    environment:
+      CHURN_API_KEY: ${CHURN_API_KEY:?Define CHURN_API_KEY}
+
+    security_opt:
+      - no-new-privileges:true
+
+    cap_drop:
+      - ALL
+
+    restart: unless-stopped
+
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.27.0
+
+    command:
+      - "--config.file=/etc/blackbox_exporter/config.yml"
+
+    volumes:
+      - ./monitoring/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+
+    security_opt:
+      - no-new-privileges:true
+
+    cap_drop:
+      - ALL
+
+    restart: unless-stopped
+
+  prometheus:
+    volumes:
+      - ./monitoring/prometheus.real-api.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.real-api.yml:/etc/prometheus/alerts.yml:ro
