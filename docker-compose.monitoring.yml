@@ -73,6 +73,26 @@ services:
 
     restart: unless-stopped
 
+  drift-scheduler:
+    image: churn-drift:dev
+
+    build:
+      context: ./monitoring
+      dockerfile: Dockerfile.drift
+
+    command: ["python", "/app/code/drift_scheduler.py"]
+
+    volumes:
+      - ./monitoring:/app/code:ro
+      - ./data/processed:/data:ro
+      - ./monitoring/reports:/reports
+
+    environment:
+      DRIFT_INTERVAL_SECONDS: "300"
+      PYTHONUNBUFFERED: "1"
+
+    restart: unless-stopped
+
 volumes:
   prometheus-data:
   grafana-data:

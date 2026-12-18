@@ -85,3 +85,11 @@ groups:
 
         annotations:
           summary: "Drift report or exporter is unavailable"
+          
+      - alert: DriftReportStale
+        expr: time() - churn_drift_report_timestamp_seconds{job="churn-data-drift"} > 900
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Drift report has not been updated for 15 minutes"
