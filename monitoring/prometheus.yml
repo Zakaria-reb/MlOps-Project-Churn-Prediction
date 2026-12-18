@@ -39,3 +39,7 @@ scrape_configs:
   - job_name: "churn-model-security"
     static_configs:
       - targets: ["security-exporter:9102"]
+
+  - job_name: "churn-continuous-training"
+    static_configs:
+      - targets: ["ct-exporter:9103"]

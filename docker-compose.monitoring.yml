@@ -119,6 +119,30 @@ services:
 
     restart: unless-stopped
 
+  ct-exporter:
+    build:
+      context: ./monitoring
+      dockerfile: Dockerfile.ct-exporter
+
+    ports:
+      - "127.0.0.1:9103:9103"
+
+    volumes:
+      - ./continuous_training/runs:/runs:ro
+
+    environment:
+      CT_RUNS_PATH: /runs
+
+    read_only: true
+
+    cap_drop:
+      - ALL
+
+    security_opt:
+      - no-new-privileges:true
+
+    restart: unless-stopped
+
 volumes:
   prometheus-data:
   grafana-data:

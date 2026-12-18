@@ -113,3 +113,33 @@ groups:
           severity: warning
         annotations:
           summary: "Model Security Exporter is unavailable"
+
+  - name: churn-ct-alerts
+    rules:
+
+      - alert: CTExporterDown
+        expr: up{job="churn-continuous-training"} == 0
+        for: 15s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Continuous Training Exporter is unavailable"
+
+      - alert: CTSchedulerFailed
+        expr: churn_ct_scheduler_last_check_ok{job="churn-continuous-training"} == 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Continuous Training scheduler check failed"
+
+      - alert: CTSchedulerStale
+        expr: |
+          (time() - churn_ct_scheduler_last_check_seconds{job="churn-continuous-training"} > 900)
+          or
+          (churn_ct_scheduler_status_available{job="churn-continuous-training"} == 0)
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Continuous Training scheduler status is missing or stale"
