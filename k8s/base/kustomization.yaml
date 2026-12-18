@@ -3,8 +3,10 @@ kind: Kustomization
 
 resources:
   - configmap.yaml
+  - rbac.yaml
   - deployment-api.yaml
   - service-api.yaml
   - deployment-streamlit.yaml
   - service-streamlit.yaml
   - hpa.yaml
+  - networkpolicy.yaml

@@ -18,14 +18,25 @@ spec:
         component: ui
         app.kubernetes.io/part-of: mlops-churn
     spec:
+      serviceAccountName: churn-streamlit-sa
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
         runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: churn-streamlit
           image: churn-streamlit:dev
           imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
           ports:
             - name: http
               containerPort: 8501
@@ -67,3 +78,13 @@ spec:
             initialDelaySeconds: 15
             periodSeconds: 20
             failureThreshold: 3
+          volumeMounts:
+            - name: tmp-dir
+              mountPath: /tmp
+            - name: appuser-home
+              mountPath: /home/appuser
+      volumes:
+        - name: tmp-dir
+          emptyDir: {}
+        - name: appuser-home
+          emptyDir: {}

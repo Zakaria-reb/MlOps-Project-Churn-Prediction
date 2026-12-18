@@ -23,15 +23,26 @@ spec:
         component: api
         app.kubernetes.io/part-of: mlops-churn
     spec:
+      serviceAccountName: churn-api-sa
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
         runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: churn-api
           # En production/CD : remplacer par l'image GHCR épinglée par digest (@sha256:...)
           image: churn-api:dev
           imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
           ports:
             - name: http
               containerPort: 8000
@@ -75,8 +86,12 @@ spec:
             - name: local-manifest
               mountPath: /app/contracts/local
               readOnly: true
+            - name: tmp-dir
+              mountPath: /tmp
       volumes:
         - name: local-manifest
           configMap:
             name: churn-local-manifest
             optional: true
+        - name: tmp-dir
+          emptyDir: {}
