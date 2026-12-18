@@ -56,3 +56,32 @@ groups:
         annotations:
           summary: "High prediction latency"
           description: "P95 prediction latency exceeds 200 ms."
+  
+  
+  - name: churn-data-drift-alerts
+
+    rules:
+
+      - alert: DataDriftDetected
+
+        expr: churn_drift_detected{job="churn-data-drift"} == 1
+
+        for: 15s
+
+        labels:
+          severity: warning
+
+        annotations:
+          summary: "Data drift detected in the churn model inputs"
+
+      - alert: DriftReportUnavailable
+
+        expr: up{job="churn-data-drift"} == 0
+
+        for: 15s
+
+        labels:
+          severity: warning
+
+        annotations:
+          summary: "Drift report or exporter is unavailable"

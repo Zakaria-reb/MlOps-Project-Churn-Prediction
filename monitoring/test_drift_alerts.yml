@@ -1,0 +1,29 @@
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 5s
+
+tests:
+  - interval: 5s
+
+    input_series:
+      - series: 'churn_drift_detected{job="churn-data-drift",instance="drift-exporter:9101"}'
+        values: '0 0 1 1 1 1 1'
+
+    alert_rule_test:
+
+      - eval_time: 5s
+        alertname: DataDriftDetected
+        exp_alerts: []
+
+      - eval_time: 25s
+        alertname: DataDriftDetected
+
+        exp_alerts:
+          - exp_labels:
+              job: churn-data-drift
+              instance: drift-exporter:9101
+              severity: warning
+
+            exp_annotations:
+              summary: "Data drift detected in the churn model inputs"

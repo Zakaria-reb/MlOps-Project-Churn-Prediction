@@ -57,6 +57,21 @@ services:
       - alertmanager-data:/alertmanager
 
     restart: unless-stopped
+  drift-exporter:
+    build:
+      context: ./monitoring
+      dockerfile: Dockerfile.exporter
+
+    ports:
+      - "127.0.0.1:9101:9101"
+
+    volumes:
+      - ./monitoring/reports:/reports:ro
+
+    environment:
+      DRIFT_REPORT_PATH: /reports/drift_report.json
+
+    restart: unless-stopped
 
 volumes:
   prometheus-data:
