@@ -56,8 +56,8 @@ groups:
         annotations:
           summary: "High prediction latency"
           description: "P95 prediction latency exceeds 200 ms."
-  
-  
+
+
   - name: churn-data-drift-alerts
 
     rules:
@@ -93,7 +93,7 @@ groups:
           severity: warning
         annotations:
           summary: "Drift report has not been updated for 15 minutes"
-  
+
   - name: churn-model-security-alerts
     rules:
 

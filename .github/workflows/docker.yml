@@ -1,12 +1,17 @@
-﻿
-name: Docker Build, Trivy Scan and GHCR
+﻿name: Docker Delivery - Local Build
 
 on:
   push:
     branches:
       - main
-      - develop
       - "feature/**"
+      - "integration/**"
+
+  pull_request:
+    branches:
+      - develop
+      - main
+
   workflow_dispatch:
 
 permissions:
@@ -16,8 +21,10 @@ jobs:
   docker:
     name: Docker Build handled locally
     runs-on: ubuntu-latest
+
     steps:
       - name: Explain local build requirement
         run: |
           echo "Docker build and publishing are performed locally."
           echo "The DVC model is stored in local RustFS."
+          echo "FastAPI and Streamlit use separate Docker images."

@@ -1,20 +1,41 @@
-
 FROM python:3.13-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    HOME=/home/appuser
 
 WORKDIR /app
 
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
+# Mise à jour système et création d'un utilisateur non-root
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10001 appgroup \
+    && useradd --create-home --uid 10001 --gid 10001 --shell /usr/sbin/nologin appuser
 
-COPY requirements-app.txt .
-RUN pip install --no-cache-dir -r requirements-app.txt
+# Installation des dépendances de l'API
+COPY requirements-api.txt .
 
-COPY app.py .
-COPY src/ ./src/
-COPY data/WA_Fn-UseC_-Telco-Customer-Churn.csv ./data/WA_Fn-UseC_-Telco-Customer-Churn.csv
-COPY models/model.joblib ./models/model.joblib
-COPY contracts/model_manifest.json ./contracts/model_manifest.json
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir -r requirements-api.txt \
+    && pip install --no-cache-dir --upgrade "setuptools>=78.1.1"
 
-EXPOSE 8501
+# Copie du code source
+COPY --chown=10001:10001 api/ ./api/
+COPY --chown=10001:10001 src/ ./src/
 
-CMD ["streamlit", "run", "app.py", "--server.address=0.0.0.0", "--server.port=8501"]
+# Copie du modèle et de son manifeste
+COPY --chown=10001:10001 models/model.joblib ./models/model.joblib
+COPY --chown=10001:10001 contracts/model_manifest.json ./contracts/model_manifest.json
+
+# Exécution avec un utilisateur non-root
+USER 10001:10001
+
+EXPOSE 8000
+
+# Vérification de disponibilité de l'API
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)" || exit 1
+
+# Démarrage de FastAPI
+CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]

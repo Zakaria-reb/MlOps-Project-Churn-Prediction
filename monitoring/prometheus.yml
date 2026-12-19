@@ -28,7 +28,7 @@ scrape_configs:
     static_configs:
       - targets:
           - "alertmanager:9093"
-  
+
   - job_name: "churn-data-drift"
     metrics_path: "/metrics"
 
