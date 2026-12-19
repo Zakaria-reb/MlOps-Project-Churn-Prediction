@@ -1,12 +1,15 @@
-# Git, DVC, CI et environnements locaux
+# Git, DVC et CI/CD
 .git
 .gitignore
 .dvc
 .dvcignore
 .github
-.venv
-venv
+
+# Environnements Python et fichiers temporaires
+.venv/
+venv/
 __pycache__/
+**/__pycache__/
 *.py[cod]
 *.pyo
 .pytest_cache/
@@ -14,32 +17,33 @@ __pycache__/
 .vscode/
 .idea/
 
-# Secrets et variables locales (ne jamais embarquer dans l'image)
+# Secrets et configuration locale
 .env
 .env.*
+**/.env
+**/.env.*
 
-# Données brutes / traitées, notebooks, docs, tests, logs et suivi local
+# Données et fichiers générés
 data/
 notebooks/
 docs/
 tests/
-scripts/
 metrics/
 mlartifacts/
 mlruns/
 mlflow.db
-baseline-*.log
+*.log
 baseline-*.txt
 
-# Kubernetes et monitoring
-k8s/
-monitoring/
-security/
+# Rapports et résultats locaux
+monitoring/reports/
+continuous_training/runs/
 
-# Anciens artefacts pickle non retenus
+# Kubernetes
+k8s/
+
+# Anciens artefacts
 models/*.pkl
 models/train_info.json
 
-# Contrats : exclure tout sauf le manifeste nécessaire à la vérification d'intégrité
-contracts/*
-!contracts/model_manifest.json
+# Contrats : conserver le manifeste et les contrats de l'API

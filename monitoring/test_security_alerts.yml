@@ -1,0 +1,54 @@
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 5s
+
+tests:
+  - interval: 5s
+
+    input_series:
+      - series: 'churn_model_integrity_ok{job="churn-model-security",instance="security-exporter:9102"}'
+        values: '1 1 0 0 0 0 1'
+
+    alert_rule_test:
+
+      - eval_time: 5s
+        alertname: ModelIntegrityViolation
+        exp_alerts: []
+
+      - eval_time: 25s
+        alertname: ModelIntegrityViolation
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: churn-model-security
+              instance: security-exporter:9102
+            exp_annotations:
+              summary: "Model integrity verification failed"
+              description: "The model or manifest is missing, invalid or does not match the expected SHA-256."
+
+      - eval_time: 30s
+        alertname: ModelIntegrityViolation
+        exp_alerts: []
+
+  - interval: 5s
+
+    input_series:
+      - series: 'up{job="churn-model-security",instance="security-exporter:9102"}'
+        values: '1 1 0 0 0 0 1'
+
+    alert_rule_test:
+
+      - eval_time: 25s
+        alertname: ModelSecurityExporterDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: churn-model-security
+              instance: security-exporter:9102
+            exp_annotations:
+              summary: "Model Security Exporter is unavailable"
+
+      - eval_time: 30s
+        alertname: ModelSecurityExporterDown
+        exp_alerts: []
