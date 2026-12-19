@@ -1,0 +1,23 @@
+﻿
+name: Docker Build, Trivy Scan and GHCR
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - "feature/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    name: Docker Build handled locally
+    runs-on: ubuntu-latest
+    steps:
+      - name: Explain local build requirement
+        run: |
+          echo "Docker build and publishing are performed locally."
+          echo "The DVC model is stored in local RustFS."

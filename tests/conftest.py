@@ -11,7 +11,12 @@ def make_valid_df(n: int = 1500, seed: int = 0) -> pd.DataFrame:
     tenure = rng.integers(1, 73, n)
     tenure[:5] = 0  # quelques nouveaux clients, comme dans les vraies données
     monthly = rng.uniform(18, 119, n).round(2)
-    addon = lambda: np.where(internet == "No", "No internet service", rng.choice(["Yes", "No"], n))
+    def addon():
+        return np.where(
+            internet == "No",
+            "No internet service",
+            rng.choice(["Yes", "No"], n),
+        )
     total = (tenure * monthly).round(2).astype(str)
     total = np.where(tenure == 0, " ", total)
     return pd.DataFrame({

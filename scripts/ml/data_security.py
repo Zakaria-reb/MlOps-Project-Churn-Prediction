@@ -8,7 +8,6 @@ import sys
 from pathlib import Path
 
 import pandas as pd
-import yaml
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
@@ -17,7 +16,7 @@ from sklearn.model_selection import StratifiedKFold, cross_val_predict
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from scripts.ml.common import ROOT, load_params, resolve, sha256_file
+from scripts.ml.common import load_params, resolve, sha256_file
 
 REFERENCE = "contracts/dataset_reference.json"
 PROVENANCE = "contracts/dataset_provenance.json"

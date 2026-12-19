@@ -1,0 +1,16 @@
+﻿.venv
+.git
+.github
+.dvc
+.pytest_cache
+.ruff_cache
+__pycache__
+*.pyc
+tests
+notebooks
+docs
+metrics
+contracts/*
+!contracts/model_manifest.json
+scripts
+*.log
