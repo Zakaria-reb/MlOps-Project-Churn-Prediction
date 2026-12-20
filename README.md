@@ -1,559 +1,363 @@
-# MLOps & MLSecOps : Telco Customer Churn
+# Customer Churn Prediction — SecMLOps
 
-Pipeline MLOps reproductible, tracé et sécurisé côté données, construit sur le projet open source
-[ML-Churn-Predictor](https://github.com/ashbix23/ML-Churn-Predictor) (prédiction du churn d'un opérateur télécom).
+Projet académique d'industrialisation et de sécurisation du cycle de vie d'un modèle de prédiction du désabonnement des clients télécoms. Il s'appuie sur le projet open source [ML-Churn-Predictor](https://github.com/ashbix23/ML-Churn-Predictor) et le jeu de données [IBM Telco Customer Churn](https://www.kaggle.com/datasets/blastchar/telco-customer-churn).
 
-> Ce README décrit l'état d'avancement du **Membre 1 (Données & cycle de vie du modèle)**.
-> Les parties serving/API, CI/CD, monitoring et sécurité d'exécution relèvent des autres membres.
-
-## Sommaire
-
-1. [Objectif](#1-objectif)
-2. [Le dataset](#2-le-dataset)
-3. [Le pipeline ML](#3-le-pipeline-ml)
-4. [Résultats de la baseline V0](#4-résultats-de-la-baseline-v0)
-5. [Architecture MLOps](#5-architecture-mlops)
-6. [Structure du dépôt](#6-structure-du-dépôt)
-7. [Installation](#7-installation)
-8. [Utilisation pas à pas](#8-utilisation-pas-à-pas)
-9. [Validation des données et contrats](#9-validation-des-données-et-contrats)
-10. [DVC : versionnement et pipeline](#10-dvc--versionnement-et-pipeline)
-11. [Stockage distant S3 (RustFS)](#11-stockage-distant-s3-rustfs)
-12. [MLflow : tracking et Model Registry](#12-mlflow--tracking-et-model-registry)
-13. [MLSecOps : sécurité des données et du modèle](#13-mlsecops--sécurité-des-données-et-du-modèle)
-14. [Tests](#14-tests)
-15. [Workflow Git](#15-workflow-git)
-16. [Problèmes rencontrés et solutions](#16-problèmes-rencontrés-et-solutions)
-17. [Limites connues](#17-limites-connues)
-18. [Reste à faire](#18-reste-à-faire)
-19. [Interfaces pour les autres membres](#19-interfaces-pour-les-autres-membres)
-
----
+**École :** ENSA El Jadida — 3e année du cycle ingénieur, option Big Data  
+**Module :** SecMLOps — Année universitaire 2026–2027  
+**Encadrante :** Mme Laila HAMZA  
+**Équipe :** Zahra CHOKRI, Majda RAZZOUK, Amina SAOUD, Zakaria REBBAH.
 
 ## 1. Objectif
 
-Prédire quels clients vont résilier leur abonnement (**churn**), puis encadrer tout le cycle de vie du modèle avec des pratiques MLOps (versionnement, reproductibilité, traçabilité, registre de modèles) et MLSecOps (intégrité des données, détection de fuite et de contamination, provenance du modèle).
+Prédire le risque de churn et mettre en place une chaîne ML reproductible, traçable, testée et sécurisée, de la préparation des données jusqu'à la supervision du modèle servi. Le projet sépare l'entraînement, la livraison, l'inférence et la décision de promotion pour éviter qu'un modèle non vérifié ou moins performant remplace automatiquement le modèle en service.
 
-Principe directeur : **ne jamais entraîner ni promouvoir un modèle dont on ne peut pas prouver l'origine** (code, données, paramètres, résultats).
+## 2. Architecture
 
----
-
-## 2. Le dataset
-
-**Telco Customer Churn** (IBM / Kaggle) : https://www.kaggle.com/datasets/blastchar/telco-customer-churn
-Fichier : `data/WA_Fn-UseC_-Telco-Customer-Churn.csv`. Il n'est **pas** versionné dans Git (suivi par DVC).
-
-| Caractéristique | Valeur |
-|---|---|
-| Lignes | 7 043 clients |
-| Colonnes | 21 |
-| Cible | `Churn` (Yes / No) |
-| Taux de churn | 26,54 % (déséquilibre modéré : 73,5 % No / 26,5 % Yes) |
-| Valeurs vides | 11 lignes avec `TotalCharges` vide (clients avec `tenure = 0`) |
-| Lignes après nettoyage | 7 032 |
-| SHA-256 de référence | `88be4b93fbe0cc83421af1c503794c97c342eca914c1576db7c276e61d61358a` |
-| Version DVC (md5) | `0f9de68e012bd3aed5fa7cdc9fc421af` |
-
-### Colonnes
-
-| Groupe | Colonnes |
-|---|---|
-| Identifiant | `customerID` (jamais utilisé comme variable du modèle) |
-| Profil client | `gender`, `SeniorCitizen`, `Partner`, `Dependents` |
-| Ancienneté | `tenure` (0 à 72 mois, médiane 29) |
-| Services téléphone / internet | `PhoneService`, `MultipleLines`, `InternetService`, `OnlineSecurity`, `OnlineBackup`, `DeviceProtection`, `TechSupport`, `StreamingTV`, `StreamingMovies` |
-| Contrat et paiement | `Contract`, `PaperlessBilling`, `PaymentMethod` |
-| Facturation | `MonthlyCharges` (18,25 à 118,75, moyenne 64,76), `TotalCharges` |
-| Cible | `Churn` |
-
-### Ce que montre le dataset
-
-- Le churn dépend fortement du **type de contrat** : 42,7 % en `Month-to-month`, 11,3 % en `One year`, 2,8 % en `Two year`.
-- Les clients récents (faible `tenure`) résilient davantage.
-- L'absence de `OnlineSecurity` et de `TechSupport` est associée à plus de churn.
-
-### Particularités à connaître
-
-- `TotalCharges` est lu comme texte à cause de valeurs `" "` : conversion numérique puis suppression de ces 11 lignes.
-- Les valeurs `No internet service` / `No phone service` sont des catégories à part entière (autorisées par le schéma).
-- **22 lignes sont identiques hors `customerID`** (clients différents au profil identique). Elles sont conservées avec un avertissement : ce ne sont pas des doublons à supprimer, mais elles ont motivé une détection de contamination basée sur l'identifiant (voir §13).
-- `SeniorCitizen` est présent dans les données mais **ignoré par la V0** (rôle `ignored_by_v0` dans le schéma), comme dans le projet d'origine.
-- Licence : à vérifier auprès de la source Kaggle (non fournie dans le dépôt).
-
----
-
-## 3. Le pipeline ML
-
-### 3.1 Étapes
-
-```
-CSV brut ──► validation ──► nettoyage ──► split 3 lots ──► entraînement ──► évaluation
-             (schéma)       (TotalCharges)  train/test/CT    (XGBoost)       (métriques + graphiques)
+```mermaid
+flowchart TD
+    Data["Dataset Telco"] --> DVC["Validation et pipeline DVC"]
+    RustFS["RustFS : stockage DVC compatible S3"] <--> DVC
+    DVC --> Train["Préparation, entraînement XGBoost et évaluation"]
+    Train --> MLflow["MLflow : tracking et registre"]
+    Train --> Artifact["Modèle Joblib et manifeste SHA-256"]
+    MLflow --> Artifact
+    Artifact --> API["FastAPI : contrôle d'intégrité et prédiction"]
+    UI["Streamlit"] --> API
+    API --> Prom["Prometheus"]
+    Probe["Blackbox Exporter"] --> Prom
+    API --> Probe
+    Data --> Drift["Evidently : dérive des entrées"]
+    Drift --> Prom
+    Integrity["Exporteur de sécurité"] --> Prom
+    Artifact --> Integrity
+    Prom --> Grafana["Grafana"]
+    Prom --> Alerts["Alertmanager"]
+    Drift --> CT["CT conditionnel"]
+    Integrity --> CT
+    CT --> Gate["Quality Gate CT"]
+    Gate --> MLflow
+    Gate --> Review["Décision de promotion contrôlée"]
+    Git["GitHub Actions : qualité, tests et sécurité"] --> Train
+    Git --> API
 ```
 
-### 3.2 Nettoyage (`src/preprocess.py`)
+| Domaine | Technologies et responsabilités |
+| --- | --- |
+| Données et ML | Pandas, scikit-learn, XGBoost, DVC, RustFS, MLflow |
+| CI et livraison | GitHub Actions, Ruff, Pytest, Quality Gate, GHCR (publication locale) |
+| Serving | FastAPI, Streamlit, Docker, Docker Compose |
+| Orchestration | Kubernetes, Minikube, Kustomize, Calico, Metrics Server |
+| Supervision | Prometheus, Grafana, Alertmanager, Blackbox Exporter, Evidently |
+| MLSecOps | Contrats de données, SHA-256, contrôles de fuite, API key, Bandit, Gitleaks, pip-audit, Trivy (scan local), contrôle de promotion |
 
-1. `TotalCharges` converti en numérique, lignes non convertibles supprimées.
-2. `Churn` encodé : `Yes` → 1, `No` → 0.
-3. `customerID` conservé dans les fichiers de split pour l'audit, **exclu de l'entraînement**.
+## 3. Données et modèle
 
-### 3.3 Split en trois lots (`split_three_way`)
+Le dataset comporte 7 043 clients et 21 colonnes. La variable cible est `Churn` (Yes/No), avec un taux de churn d'environ 26,54 %. Après nettoyage des 11 lignes dont `TotalCharges` est manquant, 7 032 observations sont conservées.
 
-Stratifié sur la cible, seed 42.
+Le modèle utilise 18 variables explicatives. L'identifiant `customerID` est conservé pour l'audit des lots mais exclu de l'entraînement ; `SeniorCitizen` n'est pas utilisé dans la baseline. Le prétraitement est encapsulé avec le modèle.
 
-| Lot | Lignes | Churn | Rôle |
-|---|---|---|---|
-| `train` | 4 781 | 26,58 % | Entraînement |
-| `test` | 1 407 | 26,58 % | Évaluation finale, identique à la baseline d'origine (métriques comparables) |
-| `ct_reserve` | 844 | 26,54 % | Lot réservé pour le réentraînement continu, **jamais** utilisé pour la V0 |
+| Lot | Observations | Utilisation |
+| --- | ---: | --- |
+| Entraînement | 4 781 | Apprentissage de la baseline |
+| Test final | 1 407 | Évaluation finale, exclu de la sélection CT |
+| Réserve CT | 844 | Simulation de nouvelles données et réentraînement |
 
-Le test est isolé en premier avec les mêmes paramètres que `split_data` d'origine ; le lot `ct_reserve` est ensuite prélevé dans le reste.
+La séparation est stratifiée avec une graine de 42. DVC versionne les données et les artefacts, tandis que Git versionne le code, les paramètres, les contrats, le verrou du pipeline et les métriques publiées.
 
-### 3.4 Features (`src/features.py`)
+### Performances de la baseline
 
-`ColumnTransformer` + `Pipeline` scikit-learn, encapsulé avec le modèle (le prétraitement voyage avec le modèle) :
+Résultats documentés de XGBoost sur le test final, au seuil de décision 0,5 :
 
-| Type | Colonnes | Transformation |
-|---|---|---|
-| Numériques (3) | `tenure`, `MonthlyCharges`, `TotalCharges` | `StandardScaler` |
-| Catégorielles (15) | `gender`, `Partner`, `Dependents`, `PhoneService`, `MultipleLines`, `InternetService`, `OnlineSecurity`, `OnlineBackup`, `DeviceProtection`, `TechSupport`, `StreamingTV`, `StreamingMovies`, `Contract`, `PaperlessBilling`, `PaymentMethod` | `OrdinalEncoder` (catégorie inconnue → -1) |
+| Indicateur | Valeur |
+| --- | ---: |
+| ROC-AUC | 0,8327 |
+| Recall (churn) | 0,7968 |
+| F1-score | 0,6125 |
+| Précision | 0,4975 |
 
-Soit 18 variables en entrée du classifieur.
+Ces résultats décrivent la baseline documentée, pas une mesure de performance en production. Les métriques de référence du dépôt sont consultables dans [metrics/metrics.json](metrics/metrics.json).
 
-### 3.5 Modèles (`src/train.py`)
+## 4. Structure du dépôt
 
-Le projet d'origine compare quatre modèles par validation croisée stratifiée (5 plis, ROC-AUC) :
-
-| Modèle | Réglages clés |
-|---|---|
-| Logistic Regression | `class_weight=balanced`, `max_iter=1000` |
-| Random Forest | 200 arbres, `class_weight=balanced` |
-| Gradient Boosting | 200 arbres, `learning_rate=0.05`, `max_depth=4` |
-| XGBoost | 200 arbres, `learning_rate=0.05`, `max_depth=4`, `scale_pos_weight=3` |
-
-**Dans ce dépôt**, le modèle de la V0 est choisi dans `params.yaml` (clé `training.model`), actuellement **XGBoost**. Les hyperparamètres viennent de `params.yaml` et `compare_models.py` permet de comparer les candidats via MLflow.
-
-> Le README d'origine annonçait la régression logistique comme meilleure. La baseline reproduite ici est celle du pipeline versionné (XGBoost, seuil 0,5) : ses résultats sont donnés ci-dessous.
-
-### 3.6 Évaluation
-
-Seuil de décision 0,5. Métriques : F1, recall, precision, ROC-AUC, average precision, matrice de confusion. Graphiques : matrice de confusion, courbe ROC, courbe précision-rappel. Un explicabilité SHAP existe dans `src/explain.py` (héritée du projet d'origine).
-
----
-
-## 4. Résultats de la baseline V0
-
-Jeu de test : 1 407 clients. Modèle : XGBoost. Protocole : *holdout stratifié, seed=42, test_size=0.2, ct_reserve_size=0.15, seuil=0.5*.
-
-| Métrique | Valeur |
-|---|---|
-| ROC-AUC | **0,8327** |
-| Recall (churn) | **0,7968** |
-| F1 | 0,6125 |
-| Precision | 0,4975 |
-| Average precision | ≈ 0,649 |
-
-Matrice de confusion : **TN 732, FP 301, FN 76, TP 298**.
-
-Lecture : le modèle détecte environ 80 % des clients qui partent (recall élevé grâce à `scale_pos_weight`), au prix d'une precision d'environ 50 % : un client signalé sur deux part réellement. C'est cohérent avec un usage de ciblage de campagnes de rétention où rater un départ coûte plus cher qu'une fausse alerte.
-
----
-
-## 5. Architecture MLOps
-
-```
-                  ┌──────────────┐
-                  │ Git / GitHub │  code, params.yaml, dvc.lock, contrats, métriques
-                  └──────┬───────┘
-                         │
-   CSV ──► DVC ──► validate ► preprocess ► train ► evaluate ──► models/model.joblib
-            │                                                     metrics/metrics.json
-            ▼                                                           │
-    RustFS (S3 local)                                                   ▼
-    stockage des données                                   MLflow (SQLite + artefacts)
-    et artefacts DVC                                        run + Model Registry
-                                                            alias: candidate → champion
-                                                                        │
-                                                                        ▼
-                                                       contracts/model_manifest.json
-```
-
-| Outil | Rôle |
-|---|---|
-| Git / GitHub | Versionnement du code, PR vers `develop` |
-| DVC | Versionnement des données et du pipeline, reproductibilité |
-| RustFS (S3) | Remote DVC compatible S3, lancé avec Docker |
-| MLflow | Suivi des expériences, registre de modèles, alias |
-| pytest | Tests automatisés |
-| Contrats JSON | Schéma des données, exemple de requête, manifeste du modèle |
-
----
-
-## 6. Structure du dépôt
-
-```
+```text
 .
-├── app.py                         # Application Streamlit (héritée du projet d'origine)
-├── run_pipeline.py                # Script d'origine (baseline)
-├── params.yaml                    # Tous les paramètres (split, modèle, seuil, MLflow)
-├── dvc.yaml / dvc.lock            # Pipeline DVC et versions exactes
-├── requirements.txt               # Dépendances verrouillées
-├── contracts/
-│   ├── schema.json                # Contrat des données (types, valeurs, bornes, rôles)
-│   ├── sample_request.json        # Exemple de requête pour l'API
-│   ├── dataset_provenance.json    # Source, taille, hash du dataset
-│   ├── dataset_reference.json     # Empreinte SHA-256 de référence
-│   └── model_manifest.json        # Identité et empreinte du modèle enregistré
-├── data/
-│   ├── WA_Fn-UseC_-Telco-Customer-Churn.csv.dvc   # Pointeur DVC (le CSV n'est pas dans Git)
-│   ├── validated/                 # Sortie de validate (généré)
-│   └── processed/                 # train.csv, test.csv, ct_reserve.csv (généré)
-├── models/                        # model.joblib, train_info.json (générés, suivis par DVC)
-├── metrics/                       # metrics.json et plots/ (générés)
-├── src/
-│   ├── data_validation.py         # Validation selon le schéma
-│   ├── preprocess.py              # Nettoyage et splits
-│   ├── features.py                # Pipeline de features
-│   ├── train.py                   # Modèles candidats
-│   ├── evaluate.py / explain.py / predict.py
-├── scripts/ml/
-│   ├── common.py                  # Paramètres, chemins, Git, hash
-│   ├── validate.py                # Stage DVC validate
-│   ├── prepare.py                 # Stage DVC preprocess
-│   ├── train.py                   # Stage DVC train
-│   ├── evaluate.py                # Stage DVC evaluate
-│   ├── data_security.py           # init / verify / leakage
-│   ├── log_mlflow.py              # Run MLflow + registre + manifeste
-│   ├── mlflow_alias.py            # Gestion des alias
-│   ├── compare_models.py          # Comparaison de modèles
-│   └── trace.py                   # Traçabilité
-├── tests/
-│   ├── conftest.py                # Données synthétiques conformes au schéma
-│   ├── data/                      # test_validation.py, test_security.py
-│   └── ml/                        # test_features.py, test_split.py, test_pipeline_outputs.py
-├── notebooks/                     # EDA et modélisation (projet d'origine)
-└── docs/m1-data-ml.md             # Documentation du Membre 1
+├── .github/workflows/          # CI, livraison locale et contrôles de sécurité
+├── api/                        # FastAPI, authentification, métriques, inférence
+├── app.py                      # Client Streamlit
+├── contracts/                  # Schémas, provenance, manifeste et requête exemple
+├── continuous_training/       # Challenger, scheduler, quality gate, MLflow, promotion
+├── data/                       # Pointeurs DVC et données locales
+├── docs/                       # Documentation technique
+├── k8s/                        # Base, overlays staging/production et labs Kubernetes
+├── metrics/                    # Métriques et résultats du pipeline
+├── models/                     # Artefacts du modèle (récupérés via DVC)
+├── monitoring/                 # Prometheus, Grafana, Evidently, exporters et alertes
+├── notebooks/                  # Exploration et modélisation
+├── scripts/ml/                 # Étapes DVC, traçabilité, sécurité et quality gate CI
+├── security/                   # Vérification d'intégrité et exporter de sécurité
+├── src/                        # Prétraitement, features, entraînement, évaluation
+├── tests/                      # Tests données, ML, API et Kubernetes
+├── Dockerfile                  # Image FastAPI
+├── Dockerfile.streamlit        # Image Streamlit
+├── docker-compose.yml          # Profils serving, tracking et monitoring
+├── docker-compose.monitoring.yml
+├── docker-compose.real-api.yml # Extension supervision API réelle
+├── docker-compose.ct-mlflow.yml
+├── dvc.yaml
+├── dvc.lock
+├── params.yaml
+├── requirements*.txt
+└── README.md
 ```
 
----
+## 5. Installation
 
-## 7. Installation
+Prérequis : Git, Python 3.13 pour l'environnement local de référence, Docker Desktop et Docker Compose. La CI utilise Python 3.12. Minikube et kubectl sont nécessaires pour les exercices Kubernetes.
 
-Prérequis : Python 3.13 (testé), Git, Docker Desktop (pour RustFS). Commandes données pour **PowerShell / Windows**.
+Les commandes ci-dessous utilisent PowerShell sous Windows.
 
 ```powershell
 git clone https://github.com/Zakaria-reb/MlOps-Project-Churn-Prediction.git
 cd MlOps-Project-Churn-Prediction
-git checkout develop
 
 python -m venv .venv
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
 .\.venv\Scripts\Activate.ps1
-
-pip install -r requirements.txt
-pip install pytest
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt -r requirements-api.txt pytest httpx2
+python -m pip install "dvc[s3]"
 ```
 
-Si l'affichage plante avec `UnicodeEncodeError` (console en CP1252) :
+Pour retrouver la version intégrée avant publication sur `main`, utiliser `git switch develop` après le clonage. Pour un lancement local de Streamlit sans Docker, installer également `requirements-streamlit.txt`.
+
+### Configuration du stockage et récupération des fichiers
+
+Le remote DVC nommé `storage` utilise un stockage S3 compatible RustFS. L'instance locale doit être disponible et contenir les objets DVC correspondant à la version Git sélectionnée.
 
 ```powershell
-$env:PYTHONIOENCODING = "utf-8"
-```
-
-Récupérer le dataset :
-- soit `dvc pull` (si le remote RustFS est démarré et configuré, voir §11) ;
-- soit télécharger le CSV depuis Kaggle et le placer dans `data/`, puis `python -m scripts.ml.data_security verify` pour contrôler son intégrité.
-
----
-
-## 8. Utilisation pas à pas
-
-```powershell
-# 1. Exécuter tout le pipeline (ne relance que ce qui a changé)
-dvc repro
-
-# 2. Visualiser et contrôler
-dvc dag
+dvc remote list
+# Configurer l'endpoint et les identifiants propres à l'instance autorisée
+# dans .dvc/config.local ou au moyen des variables AWS appropriées.
+dvc pull
 dvc status
-dvc metrics show
+```
 
-# 3. Tests
-python -m pytest -q
+Un simple clonage Git ne suffit pas à récupérer les données et le modèle DVC. En cas d'absence d'accès au remote, contacter le responsable des artefacts. Le dataset peut être obtenu auprès de sa source, sous réserve de vérification de sa provenance et de sa licence, mais cela ne garantit pas la récupération du modèle officiel exact.
 
-# 4. Sécurité des données
+Avant tout chargement du modèle, vérifier son empreinte :
+
+```powershell
+$manifest = Get-Content contracts/model_manifest.json -Raw | ConvertFrom-Json
+$actual = (Get-FileHash models/model.joblib -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($actual -ne $manifest.sha256.ToLowerInvariant()) {
+    throw "Le modèle ne correspond pas au manifeste officiel."
+}
+```
+
+Ne jamais contourner ce contrôle ni recalculer le manifeste pour rendre un artefact d'origine inconnue acceptable.
+
+## 6. Pipeline reproductible et registre de modèles
+
+```powershell
 python -m scripts.ml.data_security verify
 python -m scripts.ml.data_security leakage
-
-# 5. MLflow (serveur dans un autre terminal, voir §12)
-$env:MLFLOW_TRACKING_URI = "http://127.0.0.1:5000"
-git add dvc.lock metrics/metrics.json ; git commit -m "chore: résultats dvc repro"
-python -m scripts.ml.log_mlflow
-python -m scripts.ml.mlflow_alias show
-```
-
-Changer de modèle ou d'hyperparamètres : modifier `params.yaml`, puis `dvc repro`. DVC ne relance que les stages impactés.
-
----
-
-## 9. Validation des données et contrats
-
-Objectif : **bloquer le pipeline si les données ne respectent pas le contrat**, avant tout entraînement.
-
-`contracts/schema.json` définit pour chaque colonne : type, valeurs autorisées ou bornes, et rôle (`id`, `feature`, `ignored_by_v0`).
-
-| Contrôle | Règle |
-|---|---|
-| Colonnes | Toutes présentes, aucune inattendue |
-| Catégories | Valeurs dans la liste autorisée (ex. `Contract` ∈ {Month-to-month, One year, Two year}) |
-| Numériques | `tenure` 0-120, `MonthlyCharges` 0-500, `TotalCharges` 0-100 000 ou vide |
-| Cible | `Churn` ∈ {No, Yes} |
-| Taille | au moins 1 000 lignes |
-| Taux de churn | entre 5 % et 60 % |
-| `TotalCharges` vides | au plus 1 % des lignes |
-
-Sortie attendue : `Validation OK: 7043 lignes, churn=26.54% -> data/validated/churn.csv`.
-
-`sample_request.json` sert de contrat d'entrée pour le futur serving. Des tests vérifient que le schéma est cohérent avec les colonnes réellement utilisées par le modèle.
-
----
-
-## 10. DVC : versionnement et pipeline
-
-```powershell
-dvc init
-dvc config core.analytics false
-dvc add data/WA_Fn-UseC_-Telco-Customer-Churn.csv
+dvc dag
 dvc repro
+dvc metrics show
 ```
 
-DAG :
+Le pipeline DVC enchaîne validation, prétraitement, entraînement et évaluation. `dvc repro` est réservé aux expériences de reproduction : il peut régénérer le modèle et les sorties, et ne constitue pas une autorisation de remplacer le modèle servi. Le pipeline n'utilise pas la réserve CT pour entraîner la baseline.
 
-```
-WA_Fn-UseC_-Telco-Customer-Churn.csv.dvc
-        │
-     validate ──► preprocess ──┬──► train ──► evaluate
-                               └──────────────────▲
-```
-
-| Stage | Commande | Sorties |
-|---|---|---|
-| `validate` | `python -m scripts.ml.validate` | `data/validated/churn.csv` |
-| `preprocess` | `python -m scripts.ml.prepare` | `data/processed/{train,test,ct_reserve}.csv` |
-| `train` | `python -m scripts.ml.train` | `models/model.joblib`, `models/train_info.json` |
-| `evaluate` | `python -m scripts.ml.evaluate` | `metrics/metrics.json`, `metrics/plots/` |
-
-À committer dans Git : `dvc.yaml`, `dvc.lock`, `metrics/metrics.json`, le pointeur `.csv.dvc`, les `.gitignore` générés. À **ne pas** committer : le CSV, `data/processed`, `data/validated`, `models/model.joblib`.
-
-`metrics.json` contient aussi la **traçabilité** : `git_sha`, `git_branch`, `git_dirty_code`, `dataset_version` et `protocol`.
-
----
-
-## 11. Stockage distant S3 (RustFS)
-
-MinIO n'est plus distribué (binaires retirés, projet archivé). **RustFS**, compatible S3, a été retenu et lancé avec Docker.
-
-> Docker Hub a échoué sur ce poste (`TLS handshake timeout` vers CloudFront) : l'image est tirée depuis **GHCR**.
-
-```powershell
-docker pull ghcr.io/rustfs/rustfs:1.0.1-glibc
-docker volume create rustfs-data
-
-docker run -d --name rustfs --restart unless-stopped `
-  -p 9000:9000 -p 9001:9001 `
-  -v rustfs-data:/data `
-  -e RUSTFS_ACCESS_KEY="<utilisateur>" `
-  -e RUSTFS_SECRET_KEY="<mot-de-passe-robuste>" `
-  -e RUSTFS_ADDRESS=":9000" `
-  -e RUSTFS_CONSOLE_ADDRESS=":9001" `
-  -e RUSTFS_CONSOLE_ENABLE=true `
-  ghcr.io/rustfs/rustfs:1.0.1-glibc /data
-```
-
-- API S3 : `http://localhost:9000` ; console : `http://localhost:9001`.
-- Vérifier : `docker ps`.
-- Les identifiants se placent dans `.dvc/config.local` (non versionné) ou en variables d'environnement, **jamais** dans `.dvc/config`.
-
-```powershell
-dvc remote modify --local <nom_du_remote> access_key_id "<utilisateur>"
-dvc remote modify --local <nom_du_remote> secret_access_key "<mot-de-passe>"
-dvc push
-dvc pull
-```
-
----
-
-## 12. MLflow : tracking et Model Registry
-
-### 12.1 Serveur local
+Le serveur MLflow local peut être lancé dans un terminal séparé :
 
 ```powershell
 mlflow server --backend-store-uri sqlite:///mlflow.db --artifacts-destination ./mlartifacts --host 127.0.0.1 --port 5000
 ```
 
-Interface : http://127.0.0.1:5000. `mlflow.db` et `mlartifacts/` sont locaux et doivent être dans `.gitignore`.
-
-Paramètres dans `params.yaml` :
-
-```yaml
-mlflow:
-  tracking_uri: http://127.0.0.1:5000
-  experiment_candidates: churn-candidates
-  experiment_comparison: churn-model-comparison
-  registered_model: churn-model
-```
-
-### 12.2 `log_mlflow.py`
-
-1. **Garde-fous** : refuse de s'exécuter si le code, `dvc.lock` ou `metrics.json` ne sont pas commités, ou si `dvc status` signale un écart (sauf `--allow-dirty`, déconseillé).
-2. **Run** `candidate-<modèle>-<sha>` : paramètres, métriques, artefacts de provenance (`metrics.json`, `params.yaml`, `dvc.lock`, `schema.json`, `train_info.json`), graphiques, fichier exact du modèle, modèle MLflow avec exemple d'entrée.
-3. **Enregistrement** dans le registre `churn-model` avec tags : `git_sha`, `git_branch`, `dataset_version`, `dvc_lock_sha256`, `model_sha256`, `stage`.
-4. **Alias** `candidate`. Le script ne promeut **jamais** en `champion`.
-5. **Manifeste** `contracts/model_manifest.json`.
-6. **Idempotence** : si un modèle avec les mêmes `model_sha256`, `dvc_lock_sha256` et `dataset_version` existe déjà, le script réutilise cette version au lieu d'en créer une autre.
-
-Sérialisation : MLflow 3 utilise skops et exige une liste blanche de types : seuls `xgboost.core.Booster` et `xgboost.sklearn.XGBClassifier` sont déclarés de confiance.
-
-### 12.3 État du registre
-
-```
-python -m scripts.ml.mlflow_alias show
-v1  alias=['candidate']  f1-run=22e2502f  git=249be10
-```
-
-Test d'idempotence réalisé : relancer `log_mlflow` affiche `Modèle IDENTIQUE déjà enregistré : churn-model v1. Aucune nouvelle version créée.`
-
-### 12.4 Manifeste du modèle
-
-`contracts/model_manifest.json` : nom, version MLflow, run id, alias, chemin du modèle, **SHA-256** (`54d759193271…`), format de sérialisation (joblib/pickle : à ne charger que si la provenance est vérifiée), commit Git, version du dataset, hash de `dvc.lock`, métriques, protocole, date UTC, versions des bibliothèques (Python, scikit-learn, xgboost, pandas, numpy, joblib, mlflow).
-
----
-
-## 13. MLSecOps : sécurité des données et du modèle
-
-Script : `scripts/ml/data_security.py`.
+Dans un autre terminal, les scripts suivants permettent de journaliser une expérience et de consulter le registre :
 
 ```powershell
-python -m scripts.ml.data_security init      # crée contracts/dataset_reference.json
-python -m scripts.ml.data_security verify    # compare le CSV à la référence
-python -m scripts.ml.data_security leakage   # fuite de cible et contamination
+$env:MLFLOW_TRACKING_URI = "http://127.0.0.1:5000"
+python -m scripts.ml.log_mlflow
+python -m scripts.ml.mlflow_alias show
 ```
 
-| Menace | Contrôle en place | Résultat |
-|---|---|---|
-| Altération / empoisonnement du fichier | SHA-256 de référence, `verify`, test pytest | `Provenance OK` |
-| Fuite de la cible | AUC de chaque variable seule (validation croisée) | max 0,7406 (`tenure`), `Contract` 0,7320 : aucune variable suspecte |
-| Contamination entre lots | Comparaison par `customerID` entre train, test et ct_reserve | 0 ligne commune |
-| Identifiant utilisé comme feature | `customerID` exclu de l'entraînement, testé | OK |
-| Modèle non fiable | Manifeste avec SHA-256, garde-fous de traçabilité, liste blanche skops | En place |
+Le script d'enregistrement demande un état Git et DVC cohérent. Les artefacts et leurs empreintes sont associés à un run et à une version du registre. L'alias `candidate` ne vaut pas autorisation de promotion en production.
 
-**Incident détecté puis corrigé.** Une première version signalait 9 lignes communes entre lots. Cause : des clients distincts au profil identique (22 lignes identiques hors `customerID`) étaient comptés comme des fuites. Correction : conservation de `customerID` dans les splits pour l'audit, détection basée sur l'identifiant, exclusion de `customerID` de l'entraînement, test adapté. Après correction : 0 ligne commune, 32 tests verts, pipeline relancé.
+## 7. CI/CD et contrôles de sécurité
 
----
+Les Pull Requests et les mises à jour des branches configurées déclenchent les workflows GitHub Actions :
 
-## 14. Tests
+- **CI :** Ruff, Pytest et ML Quality Gate (F1, Recall et ROC-AUC).
+- **Sécurité :** analyse du code Python avec Bandit, détection de secrets et audit des dépendances selon la configuration des workflows.
+- **Livraison Docker :** construction et publication réalisées localement lorsque les artefacts résident dans le RustFS local. Le workflow Docker actuel documente ce fonctionnement ; un contrôle vert ne correspond pas à une construction ni à un scan Trivy automatique.
+
+Les images API et Streamlit sont distinctes. Des scans Trivy ont été réalisés localement lors du développement. L'automatisation du build, du scan et de la publication depuis un stockage accessible à la CI reste une amélioration.
+
+## 8. Serving : FastAPI et Streamlit
+
+FastAPI charge le modèle après vérification de son intégrité. Streamlit appelle `/predict` par HTTP sans désérialiser directement le modèle.
+
+| Endpoint | Fonction |
+| --- | --- |
+| `GET /health` | Vérifier si le processus API fonctionne |
+| `GET /ready` | Vérifier si le modèle est prêt à servir |
+| `GET /metrics` | Exposer les métriques Prometheus |
+| `POST /predict` | Prédire le churn avec authentification par clé API |
+
+### Lancement avec Docker Compose
+
+Après récupération et vérification du modèle :
+
+```powershell
+# Créer .env uniquement s'il n'existe pas, puis adapter les valeurs à l'environnement.
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+if (-not $env:CHURN_API_KEY) {
+    $env:CHURN_API_KEY = [guid]::NewGuid().ToString("N")
+}
+docker compose --profile serving up -d --build
+docker compose ps
+```
+
+- API : http://127.0.0.1:8000
+- Documentation API : http://127.0.0.1:8000/docs (si activée)
+- Streamlit : http://127.0.0.1:8501
+
+```powershell
+curl.exe -i http://127.0.0.1:8000/health
+curl.exe -i http://127.0.0.1:8000/ready
+curl.exe -i -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" -H "X-API-Key: $env:CHURN_API_KEY" --data-binary "@contracts/sample_request.json"
+```
+
+Streamlit affiche la probabilité de churn, la classe, le niveau de risque et la version du modèle. Les graphiques SHAP globaux sont visibles s'ils sont disponibles. L'explication SHAP individuelle par l'API reste une évolution.
+
+## 9. Déploiement Kubernetes
+
+Les manifestes de `k8s/` définissent les services, déploiements, sondes, ressources, HPA, RBAC et NetworkPolicies. Kustomize sépare les configurations staging et production.
+
+```powershell
+kubectl apply --dry-run=client -k k8s/staging/
+kubectl apply --dry-run=client -k k8s/production/
+```
+
+Le staging a été testé pendant le développement, notamment pour la recréation de pods et l'isolation réseau. Avant un déploiement effectif, configurer le cluster Minikube, les images, le manifeste et le Secret API hors Git, conformément à [docs/m3-infrastructure.md](docs/m3-infrastructure.md). L'overlay production a fait l'objet d'une validation en dry-run ; aucun déploiement de production n'est revendiqué.
+
+## 10. Supervision et sécurité opérationnelle
+
+La stack de monitoring dédiée peut fonctionner avec une API simulée afin de tester les alertes de manière contrôlée, puis être complétée par les sondes et les métriques de l'API réelle. Éviter de lancer simultanément des configurations Compose exposant les mêmes ports.
+
+```powershell
+if (-not $env:CHURN_API_KEY) {
+    $env:CHURN_API_KEY = [guid]::NewGuid().ToString("N")
+}
+docker compose -f docker-compose.monitoring.yml up -d --build
+```
+
+Pour l'extension API réelle, le service `api-real` utilise l'image locale `churn-api:integration` dans la configuration testée :
+
+```powershell
+docker build -t churn-api:integration -f Dockerfile .
+docker compose -f docker-compose.monitoring.yml -f docker-compose.real-api.yml config --quiet
+docker compose -f docker-compose.monitoring.yml -f docker-compose.real-api.yml up -d
+docker compose -f docker-compose.monitoring.yml -f docker-compose.real-api.yml exec prometheus promtool check config /etc/prometheus/prometheus.yml
+```
+
+| Service | Adresse locale de la stack dédiée |
+| --- | --- |
+| Grafana | http://127.0.0.1:3001 |
+| Prometheus | http://127.0.0.1:9090 |
+| Alertmanager | http://127.0.0.1:9093 |
+| API réelle supervisée | http://127.0.0.1:8002 |
+| API simulée | http://127.0.0.1:8001 |
+
+Cinq tableaux de bord Grafana sont fournis : API simulée, API réelle, Data Drift, sécurité du modèle et Continuous Training. La configuration Prometheus de l'API réelle contient 15 règles d'alerte.
+
+Les contrôles couvrent la disponibilité HTTP, la latence P95, les erreurs, les requêtes, la distribution des prédictions, la dérive, l'intégrité du modèle et la fraîcheur des contrôles CT.
+
+### Détection de dérive
+
+Evidently compare les distributions du jeu d'entraînement et de nouvelles données de la réserve CT. Le seuil global est de 30 % de variables en dérive.
+
+| Scénario documenté | Variables en dérive | Résultat |
+| --- | ---: | --- |
+| Normal | 0/19 | Pas de dérive |
+| Simulé | 16/19 (84,21 %) | Dérive détectée |
+
+La simulation ne représente pas un flux réel de clients. Le périmètre des variables surveillées n'est pas nécessairement identique aux 18 features du classifieur.
+
+### Intégrité du modèle
+
+L'API et l'exporteur de sécurité vérifient le modèle contre le manifeste SHA-256. Une incohérence a été détectée pendant l'intégration initiale : l'API a retourné HTTP 503 et Alertmanager a reçu une alerte critique. Le retour à HTTP 200 a été observé après récupération de l'artefact conforme, sans contournement du contrôle.
+
+## 11. Continuous Training et contrôle de promotion
+
+Le scheduler effectue un contrôle périodique (300 secondes). En mode automatique, un entraînement ne peut être envisagé qu'en présence de dérive et après validation de l'intégrité et de la fraîcheur des rapports. Le challenger est comparé à une référence sur une validation CT commune, distincte du test final.
+
+Pour l'expérience documentée, 590 observations supplémentaires sont utilisées pour l'entraînement et 254 pour la validation CT.
+
+| Métrique | Référence locale | Challenger |
+| --- | ---: | ---: |
+| F1-score | 59,30 % | 58,76 % |
+| Recall | 76,12 % | 77,61 % |
+| Précision | 48,57 % | 47,27 % |
+| ROC-AUC | 82,26 % | 82,33 % |
+
+Le Quality Gate a rejeté les deux candidats testés ; aucune promotion automatique n'a eu lieu. La référence de comparaison était un modèle réentraîné localement, pas un champion officiel.
+
+Le suivi MLflow CT dispose d'une configuration dédiée :
+
+```powershell
+docker compose -f docker-compose.ct-mlflow.yml up -d
+```
+
+Ne pas démarrer un deuxième serveur sur le port 5000 si un serveur MLflow est déjà actif. Après installation des dépendances CT et disponibilité des rapports et des données :
+
+```powershell
+python -m continuous_training.ct_pipeline --mode auto
+python -m continuous_training.ct_scheduler --once
+```
+
+Le module `continuous_training/promotion_guard.py` vérifie les conditions préalables à une promotion et prépare une planification de rollback ; il ne réalise pas de déploiement ou de rollback automatique en production.
+
+## 12. Tests et état de validation
 
 ```powershell
 python -m pytest -q
+python -m unittest security.test_verify_model continuous_training.test_promotion_guard -v
 ```
 
-Résultat actuel : **32 passed**.
+Bilan documenté pendant l'intégration finale :
 
-| Fichier | Vérifie |
-|---|---|
-| `tests/data/test_validation.py` | Acceptation d'un jeu valide, rejet des colonnes manquantes, valeurs interdites, bornes, règles du dataset |
-| `tests/data/test_security.py` | Schéma cohérent avec les features, absence d'identifiant dans les fichiers de sortie, empreinte du dataset |
-| `tests/ml/test_split.py` | Aucun chevauchement, couverture complète, stratification, déterminisme, test identique à la baseline, lot CT vide si taille 0 |
-| `tests/ml/test_features.py` | Pipeline de features |
-| `tests/ml/test_pipeline_outputs.py` | Sorties du pipeline |
+| Contrôle | Résultat |
+| --- | --- |
+| Pytest local | 62 tests réussis, 1 ignoré |
+| Suite dédiée sécurité et promotion | 20 tests réussis |
+| SHA-256 du modèle officiel local | Correspondance confirmée |
+| GitHub Actions, PR d'intégration | Contrôles réussis après résolution des dépendances CI |
+| Image FastAPI après fusion des fichiers | Construction réussie |
+| Image Streamlit après fusion des fichiers | Confirmation à refaire suite à l'arrêt du moteur Docker |
+| Kubernetes | Staging testé pendant le développement ; production validée en dry-run |
 
-`conftest.py` génère un DataFrame synthétique conforme au schéma : aucun test ne dépend de données réelles, sauf ceux qui sont ignorés (`skip`) si le pipeline n'a pas été exécuté ou si le CSV est absent.
+Les suites Pytest et unittest se recouvrent : leurs nombres ne doivent pas être additionnés. Les résultats sont ceux des validations communiquées ; ils ne constituent pas une certification de sécurité ou de disponibilité en production.
 
----
+## 13. Organisation Git et précautions
 
-## 15. Workflow Git
+Les contributions ont été intégrées dans `develop` via des Pull Requests et des commits de fusion. `main` est destinée aux versions validées. Les tags de release identifient les versions publiées.
 
-```
-main  ◄── develop  ◄── feature/data-validation
-                  ◄── feature/dvc
-                  ◄── feature/mlflow
-                  ◄── feature/data-security
-```
+- Ne pas versionner les secrets, les identifiants de stockage, les fichiers `.env` réels, les modèles et données suivis par DVC ni les rapports locaux générés.
+- Utiliser des identifiants de confiance et des droits limités ; garder les configurations locales hors Git.
+- Les empreintes SHA-256 attestent la correspondance à une référence de confiance, pas l'innocuité intrinsèque d'un pickle ni l'absence d'empoisonnement sémantique.
+- Ne pas modifier les empreintes pour neutraliser une erreur d'intégrité.
 
-- Une branche `feature/*` par sujet, PR vers `develop`, **merge commit** (pas de squash).
-- Messages de commit au format `feat(...)`, `fix(...)`, `build(...)`, `chore(...)`.
-- Ajouter les fichiers **explicitement** (`git add <fichiers>`), jamais `git add .` : le dossier `data/` et les fichiers générés ne doivent pas partir sur GitHub.
+## 14. Limites et perspectives
 
-| PR | Sujet | État |
-|---|---|---|
-| #1 | Import de la baseline d'origine | Fusionnée |
-| #2 | Data validation | Fusionnée |
-| #3 | DVC | Fusionnée |
-| #4 | Remote S3 RustFS | Fusionnée |
-| #5 | MLflow | Fusionnée |
-| - | `feature/data-security` | Branche poussée, PR à créer |
-
----
-
-## 16. Problèmes rencontrés et solutions
-
-| Problème | Cause | Solution |
-|---|---|---|
-| `UnicodeEncodeError` | Console PowerShell en CP1252 | Forcer UTF-8 (`PYTHONIOENCODING`) |
-| `No module named pytest` | Absent de `requirements.txt` | `pip install pytest` |
-| `git add` échoue (`pathspec ... did not match`) | Fichiers cités inexistants (`pytest.ini`, `.gitattributes`, `reports/.gitignore`) : Git annule toute la commande | Adapter la liste aux fichiers réels (`Get-ChildItem`, `git status --short`) |
-| `commit` / `push` « sans effet » | Rien n'était en staging à cause de l'erreur précédente | Corriger le `git add`, vérifier avec `git status` |
-| MinIO : `410 Gone` | Projet archivé, binaires retirés | Utiliser RustFS |
-| `docker pull` : `TLS handshake timeout` | Téléchargement des couches via CloudFront bloqué | Image depuis `ghcr.io` |
-| `log_mlflow` : « code non commités » | Garde-fou de traçabilité | Committer d'abord le code et les résultats de `dvc repro` |
-| `mlflow_alias show` : modèle introuvable | Aucun modèle enregistré, ou `MLFLOW_TRACKING_URI` non défini | Lancer `log_mlflow`, définir l'URI |
-| Version v2 en double | Absence d'idempotence | Contrôle des empreintes avant enregistrement |
-| 9 lignes communes entre lots | Détection par contenu sur des profils identiques | Détection par `customerID` |
-| Tests en échec après correction | Test exigeant l'absence de `customerID` dans les splits | Test aligné sur la nouvelle règle (exclu de l'entraînement) |
-
----
-
-## 17. Limites connues
-
-- **Empoisonnement sémantique non détecté** : un hash prouve que le fichier n'a pas changé depuis la référence, pas que son contenu est sain (étiquettes truquées valides au schéma, ou empoisonnement antérieur à la référence).
-- **Pickle** : `model.joblib` est un fichier pickle. Il ne doit être chargé qu'après vérification de son SHA-256 contre le manifeste.
-- **22 lignes identiques hors `customerID`** conservées volontairement.
-- **Précision modérée** (~0,50) au seuil 0,5 : le seuil n'est pas optimisé selon un coût métier.
-- **Infrastructure locale** : MLflow (SQLite) et RustFS tournent sur un poste, sans authentification.
-- Écart de tests entre le guide initial (45) et le dépôt (32) à expliquer.
-- Licence du dataset non vérifiée.
-
----
-
-## 18. Reste à faire
-
-- [ ] Créer et fusionner la PR `feature/data-security`.
-- [ ] Test négatif de provenance : modifier temporairement le CSV, vérifier l'échec de `verify`, restaurer.
-- [ ] Expliquer l'écart des tests (32 contre 45).
-- [ ] Vérifier `.gitignore` : `mlflow.db`, `mlflow.db-*`, `mlartifacts/`, `.venv/`, `__pycache__/`.
-- [ ] Retirer tout secret des fichiers versionnés et changer les identifiants RustFS de test.
-- [ ] Finaliser `docs/m1-data-ml.md`, tag de version.
-- [ ] Promotion `candidate` → `champion` après validation explicite.
-- [ ] Piste MLSecOps : scan du modèle (ModelScan), signature (cosign), test adversarial.
-
----
-
-## 19. Interfaces pour les autres membres
-
-| Besoin | Où le trouver |
-|---|---|
-| Charger le modèle | Registre MLflow `churn-model` (alias `candidate` puis `champion`) ou `models/model.joblib` via `dvc pull`, après vérification du SHA-256 du manifeste |
-| Valider les requêtes de l'API | `contracts/schema.json` |
-| Tester l'API | `contracts/sample_request.json` |
-| Vérifier l'identité du modèle | `contracts/model_manifest.json` |
-| Simuler du nouveau trafic / dérive | `data/processed/ct_reserve.csv` |
-| Reproduire les résultats | `dvc repro` puis `python -m pytest -q` |
-
-Format d'entrée du modèle : les 18 variables listées au §3.4 (sans `customerID`, `SeniorCitizen` ni `Churn`), avec `TotalCharges` numérique.
-
----
+- Automatiser le build, le scan Trivy et la publication à partir d'artefacts accessibles à la CI.
+- Confirmer la construction et l'intégration Streamlit sur la révision finale.
+- Optimiser le seuil de classification selon les coûts métier.
+- Renforcer la sécurité des artefacts par l'analyse ModelScan, la signature Cosign et une politique de confiance.
+- Valider le rollback et la robustesse adversariale dans un environnement maîtrisé.
+- Préparer une infrastructure de stockage et de suivi authentifiée et adaptée à un déploiement réel.
+- Vérifier les conditions de licence du dataset et du projet d'origine avant toute redistribution.
 
 ## Crédits
 
-- Projet d'origine : [ashbix23/ML-Churn-Predictor](https://github.com/ashbix23/ML-Churn-Predictor).
-- Dataset : IBM Telco Customer Churn, via [Kaggle](https://www.kaggle.com/datasets/blastchar/telco-customer-churn).
-- Industrialisation MLOps / MLSecOps (Membre 1) : Zakaria-reb.
+Projet réalisé dans le cadre du module SecMLOps à l'ENSA El Jadida. Jeu de données IBM Telco Customer Churn et projet initial [ML-Churn-Predictor](https://github.com/ashbix23/ML-Churn-Predictor). Les contributions de l'équipe portent sur l'industrialisation, la sécurisation et la supervision du cycle de vie du modèle.
