@@ -1,0 +1,34 @@
+services:
+
+  mlflow-ct:
+    image: ghcr.io/mlflow/mlflow:v3.18.1
+
+    entrypoint: ["mlflow"]
+
+    command:
+      - server
+      - --host
+      - "0.0.0.0"
+      - --port
+      - "5000"
+      - --workers
+      - "1"
+      - --backend-store-uri
+      - sqlite:////mlflow/mlflow.db
+      - --serve-artifacts
+      - --artifacts-destination
+      - /mlflow/artifacts
+      - --allowed-hosts
+      - localhost:5000,127.0.0.1:5000
+
+    ports:
+      - "127.0.0.1:5000:5000"
+
+    volumes:
+      - mlflow-ct-data:/mlflow
+      - ./continuous_training:/ct:ro
+
+    restart: unless-stopped
+
+volumes:
+  mlflow-ct-data:

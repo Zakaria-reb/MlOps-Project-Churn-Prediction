@@ -1,0 +1,49 @@
+# Git, DVC et CI/CD
+.git
+.gitignore
+.dvc
+.dvcignore
+.github
+
+# Environnements Python et fichiers temporaires
+.venv/
+venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.ruff_cache/
+.vscode/
+.idea/
+
+# Secrets et configuration locale
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Données et fichiers générés
+data/
+notebooks/
+docs/
+tests/
+metrics/
+mlartifacts/
+mlruns/
+mlflow.db
+*.log
+baseline-*.txt
+
+# Rapports et résultats locaux
+monitoring/reports/
+continuous_training/runs/
+
+# Kubernetes
+k8s/
+
+# Anciens artefacts
+models/*.pkl
+models/train_info.json
+
+# Contrats : conserver le manifeste et les contrats de l'API

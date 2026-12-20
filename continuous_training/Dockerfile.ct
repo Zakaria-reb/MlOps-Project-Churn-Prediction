@@ -1,0 +1,22 @@
+FROM python:3.13.7-slim
+
+WORKDIR /project
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements-ct.txt /tmp/requirements-ct.txt
+
+RUN pip install --no-cache-dir -r /tmp/requirements-ct.txt
+
+COPY requirements-ct-extra.txt /tmp/requirements-ct-extra.txt
+
+RUN pip install --no-cache-dir -r /tmp/requirements-ct-extra.txt -c /tmp/requirements-ct.txt
+
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV OMP_NUM_THREADS=2
+ENV MPLCONFIGDIR=/tmp/matplotlib
+
+USER 10001

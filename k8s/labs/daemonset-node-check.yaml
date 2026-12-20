@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: lab-node-health
+  namespace: labs
+  labels:
+    app: lab-node-health
+spec:
+  selector:
+    matchLabels:
+      app: lab-node-health
+  template:
+    metadata:
+      labels:
+        app: lab-node-health
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+      containers:
+        - name: node-agent
+          image: churn-api:dev
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-c", "import time; print('DaemonSet node agent active'); time.sleep(3600)"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: "25m"
+              memory: "32Mi"
+            limits:
+              cpu: "100m"
+              memory: "128Mi"

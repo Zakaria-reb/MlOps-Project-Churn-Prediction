@@ -1,0 +1,8 @@
+{
+  "dataset": "Telco Customer Churn",
+  "file": "data/WA_Fn-UseC_-Telco-Customer-Churn.csv",
+  "sha256": "88be4b93fbe0cc83421af1c503794c97c342eca914c1576db7c276e61d61358a",
+  "rows": 7043,
+  "columns": 21,
+  "reference_source": "contracts/dataset_provenance.json"
+}

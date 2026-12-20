@@ -1,0 +1,3 @@
+# Les caches Python changent à chaque exécution : ils ne doivent pas entrer dans les hashes DVC.
+__pycache__/
+*.pyc

@@ -1,0 +1,3 @@
+# Dépendances de l'interface Streamlit (appel HTTP vers l'API FastAPI)
+streamlit==1.68.0
+httpx>=0.27.0,<1.0.0

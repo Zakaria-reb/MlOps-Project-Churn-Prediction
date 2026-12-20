@@ -1,7 +1,7 @@
+from sklearn.base import clone
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler, OrdinalEncoder
 from sklearn.compose import ColumnTransformer
-import numpy as np
 
 from .preprocess import CATEGORICAL_COLS, NUMERIC_COLS
 
@@ -35,7 +35,7 @@ def build_pipeline(model) -> Pipeline:
         pipeline.fit(X_train, y_train)
     """
     return Pipeline(steps=[
-        ("preprocessor", preprocessor),
+        ("preprocessor", clone(preprocessor)),  # clone : évite l'état partagé entre pipelines
         ("classifier", model),
     ])
 

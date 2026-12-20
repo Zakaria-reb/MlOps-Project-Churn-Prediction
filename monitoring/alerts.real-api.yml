@@ -1,0 +1,183 @@
+groups:
+  - name: churn-api-alerts
+
+    rules:
+
+      - alert: ChurnAPIDown
+
+        expr: up{job="churn-api"} == 0
+
+        for: 15s
+
+        labels:
+          severity: critical
+
+        annotations:
+          summary: "Churn API is unavailable"
+          description: "The API has been down for 15 seconds."
+
+      - alert: HighErrorRate
+
+        expr: >-
+          (
+            sum(rate(churn_requests_total{status=~"5.."}[5m]))
+            /
+            sum(rate(churn_requests_total[5m]))
+          ) > 0.05
+          and
+          sum(increase(churn_requests_total[5m])) >= 5
+
+        for: 15s
+
+        labels:
+          severity: warning
+
+        annotations:
+          summary: "High HTTP error rate"
+          description: "The recent error rate exceeds 5%."
+
+      - alert: HighPredictionLatency
+
+        expr: >-
+          histogram_quantile(
+            0.95,
+            sum by (le) (
+              rate(churn_request_duration_seconds_bucket[5m])
+            )
+          ) > 0.2
+          and
+          sum(increase(churn_request_duration_seconds_count[5m])) >= 5
+
+        for: 15s
+
+        labels:
+          severity: warning
+
+        annotations:
+          summary: "High prediction latency"
+          description: "P95 prediction latency exceeds 200 ms."
+
+
+  - name: churn-data-drift-alerts
+
+    rules:
+
+      - alert: DataDriftDetected
+
+        expr: churn_drift_detected{job="churn-data-drift"} == 1
+
+        for: 15s
+
+        labels:
+          severity: warning
+
+        annotations:
+          summary: "Data drift detected in the churn model inputs"
+
+      - alert: DriftReportUnavailable
+
+        expr: up{job="churn-data-drift"} == 0
+
+        for: 15s
+
+        labels:
+          severity: warning
+
+        annotations:
+          summary: "Drift report or exporter is unavailable"
+
+      - alert: DriftReportStale
+        expr: time() - churn_drift_report_timestamp_seconds{job="churn-data-drift"} > 900
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Drift report has not been updated for 15 minutes"
+
+  - name: churn-model-security-alerts
+    rules:
+
+      - alert: ModelIntegrityViolation
+        expr: churn_model_integrity_ok{job="churn-model-security"} == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Model integrity verification failed"
+          description: "The model or manifest is missing, invalid or does not match the expected SHA-256."
+
+      - alert: ModelSecurityExporterDown
+        expr: up{job="churn-model-security"} == 0
+        for: 15s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Model Security Exporter is unavailable"
+
+  - name: churn-ct-alerts
+    rules:
+
+      - alert: CTExporterDown
+        expr: up{job="churn-continuous-training"} == 0
+        for: 15s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Continuous Training Exporter is unavailable"
+
+      - alert: CTSchedulerFailed
+        expr: churn_ct_scheduler_last_check_ok{job="churn-continuous-training"} == 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Continuous Training scheduler check failed"
+
+      - alert: CTSchedulerStale
+        expr: |
+          (time() - churn_ct_scheduler_last_check_seconds{job="churn-continuous-training"} > 900)
+          or
+          (churn_ct_scheduler_status_available{job="churn-continuous-training"} == 0)
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Continuous Training scheduler status is missing or stale"
+
+
+  - name: churn-real-api-alerts
+    rules:
+      - alert: RealChurnAPIDown
+        expr: probe_success{job="churn-api-probes",probe="health"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Real Churn API is unavailable"
+
+      - alert: RealChurnModelNotReady
+        expr: |
+          (probe_success{job="churn-api-probes",probe="readiness"} == 0)
+          and on(service)
+          (probe_success{job="churn-api-probes",probe="health"} == 1)
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "API is running but the model is not ready"
+
+      - alert: RealAPIProbeUnavailable
+        expr: up{job="churn-api-probes"} == 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "API HTTP probe is unavailable"
+
+      - alert: RealAPIMetricsUnavailable
+        expr: up{job="churn-api-real"} == 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Real API metrics cannot be collected"

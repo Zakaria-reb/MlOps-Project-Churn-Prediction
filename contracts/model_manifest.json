@@ -1,0 +1,31 @@
+{
+  "manifest_version": "1.0.0",
+  "model_name": "churn-model",
+  "mlflow_model_version": "1",
+  "mlflow_run_id": "22e2502f8cad461b98e4803db3b9cf34",
+  "mlflow_alias": "candidate",
+  "model_path": "models/model.joblib",
+  "sha256": "54d7591932717e6e733628ec5eee6416fe9fce003e3219737ccd5d3d05602d45",
+  "serialization_format": "joblib (pickle) : ne désérialiser qu'un artefact de provenance vérifiée",
+  "git_sha": "249be104d4a5e1bce949c365e47931ea4749a8af",
+  "dvc": {
+    "dataset_version": "dvc-md5:0f9de68e012bd3aed5fa7cdc9fc421af",
+    "dvc_lock_sha256": "2d5a0fd6425a1b4152f5be3ea2eb121cba55e59a5af45cad8c9f9900b8ca1c6d"
+  },
+  "metrics": {
+    "f1": 0.612539,
+    "recall": 0.796791,
+    "roc_auc": 0.832729
+  },
+  "protocol": "holdout stratifié, seed=42, test_size=0.2, ct_reserve_size=0.15, seuil=0.5",
+  "created_at_utc": "2026-12-16T11:08:18+00:00",
+  "environment": {
+    "python": "3.13.7",
+    "scikit-learn": "1.10.0",
+    "xgboost": "3.4.1",
+    "pandas": "3.1.2",
+    "numpy": "2.5.5",
+    "joblib": "1.6.0",
+    "mlflow": "3.18.1"
+  }
+}
